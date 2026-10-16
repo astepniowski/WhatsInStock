@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Reports - WhatsInStock</title>
+
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+
+        body {
+
+            margin: 0;
+
+            font-family:
+                Arial,
+                Helvetica,
+                sans-serif;
+
+            background: #f4f7fb;
+
+            color: #172b45;
+        }
+
+
+        /* =====================================
+           NAVIGATION
+           ===================================== */
+
+        .navbar {
+
+            height: 74px;
+
+            background: #24639a;
+
+            display: flex;
+
+            align-items: center;
+
+            padding: 0 28px;
+
+            color: white;
+        }
+
+
+        .logo {
+
+            font-size: 24px;
+
+            font-weight: bold;
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 10px;
+
+            min-width: 255px;
+        }
+
+
+        .nav-links {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 8px;
+        }
+
+
+        .nav-links a {
+
+            color: white;
+
+            text-decoration: none;
+
+            padding: 12px 20px;
+
+            border-radius: 7px;
+
+            font-size: 16px;
+        }
+
+
+        .nav-links a:hover {
+
+            background: #2d78ba;
+        }
+
+
+        .nav-links a.active {
+
+            background: #2d7bc1;
+        }
+
+
+        .user {
+
+            margin-left: auto;
+
+            padding: 12px 20px;
+
+            border-radius: 25px;
+
+            background: #185487;
+
+            font-size: 16px;
+        }
+
+
+
+        /* =====================================
+           PAGE
+           ===================================== */
+
+        .page {
+
+            padding: 40px 32px;
+        }
+
+
+        .page-header {
+
+            background: white;
+
+            border-radius: 15px;
+
+            padding: 34px;
+
+            margin-bottom: 30px;
+
+            box-shadow:
+                0 4px 14px
+                rgba(0, 0, 0, 0.08);
+        }
+
+
+        .page-header h1 {
+
+            margin: 0 0 8px 0;
+
+            font-size: 40px;
+
+            color: #174a7e;
+        }
+
+
+        .page-header p {
+
+            margin: 0;
+
+            font-size: 20px;
+
+            color: #61748a;
+        }
+
+
+
+        /* =====================================
+           SUMMARY CARDS
+           ===================================== */
+
+        .summary-grid {
+
+            display: grid;
+
+            grid-template-columns:
+                repeat(4, 1fr);
+
+            gap: 25px;
+
+            margin-bottom: 30px;
+        }
+
+
+        .summary-card {
+
+            background: white;
+
+            padding: 28px;
+
+            border-radius: 15px;
+
+            box-shadow:
+                0 4px 14px
+                rgba(0, 0, 0, 0.08);
+        }
+
+
+        .summary-card h3 {
+
+            margin: 0 0 12px 0;
+
+            color: #61748a;
+
+            font-size: 16px;
+        }
+
+
+        .summary-number {
+
+            font-size: 38px;
+
+            font-weight: bold;
+
+            color: #174a7e;
+        }
+
+
+
+        /* =====================================
+           REPORT GRID
+           ===================================== */
+
+        .report-grid {
+
+            display: grid;
+
+            grid-template-columns:
+                1fr 1fr;
+
+            gap: 30px;
+
+            margin-bottom: 30px;
+        }
+
+
+        .report-card {
+
+            background: white;
+
+            border-radius: 15px;
+
+            padding: 30px;
+
+            box-shadow:
+                0 4px 14px
+                rgba(0, 0, 0, 0.08);
+        }
+
+
+        .report-card h2 {
+
+            margin: 0 0 25px 0;
+
+            color: #174a7e;
+
+            font-size: 26px;
+        }
+
+
+
+        /* =====================================
+           TABLE
+           ===================================== */
+
+        .table-container {
+
+            overflow-x: auto;
+        }
+
+
+        table {
+
+            width: 100%;
+
+            border-collapse: collapse;
+        }
+
+
+        thead {
+
+            background: #edf4fa;
+        }
+
+
+        th {
+
+            text-align: left;
+
+            padding: 15px;
+
+            color: #174a7e;
+
+            font-size: 15px;
+        }
+
+
+        td {
+
+            padding: 15px;
+
+            border-bottom:
+                1px solid #dce4ec;
+
+            color: #17385d;
+
+            font-size: 15px;
+        }
+
+
+        tbody tr:hover {
+
+            background: #f8fbfe;
+        }
+
+
+
+        /* =====================================
+           LOW STOCK
+           ===================================== */
+
+        .low-stock {
+
+            color: #c22f2f;
+
+            font-weight: bold;
+        }
+
+
+        .stock-ok {
+
+            color: #287d4c;
+
+            font-weight: bold;
+        }
+
+
+        .empty-message {
+
+            text-align: center;
+
+            padding: 30px;
+
+            color: #718096;
+        }
+
+
+
+        /* =====================================
+           FULL WIDTH REPORT
+           ===================================== */
+
+        .full-width {
+
+            grid-column: 1 / -1;
+        }
+
+
+
+        /* =====================================
+           CATEGORY BAR
+           ===================================== */
+
+        .category-row {
+
+            margin-bottom: 22px;
+        }
+
+
+        .category-header {
+
+            display: flex;
+
+            justify-content: space-between;
+
+            margin-bottom: 8px;
+        }
+
+
+        .category-name {
+
+            font-weight: bold;
+
+            color: #26364a;
+        }
+
+
+        .category-count {
+
+            color: #61748a;
+        }
+
+
+        .bar-background {
+
+            width: 100%;
+
+            height: 18px;
+
+            background: #e5ebf1;
+
+            border-radius: 10px;
+
+            overflow: hidden;
+        }
+
+
+        .bar {
+
+            height: 100%;
+
+            background: #2d7bc1;
+
+            border-radius: 10px;
+
+            transition: width 0.3s ease;
+        }
+
+
+
+        /* =====================================
+           RESPONSIVE
+           ===================================== */
+
+        @media (max-width: 1100px) {
+
+            .summary-grid {
+
+                grid-template-columns:
+                    repeat(2, 1fr);
+            }
+
+        }
+
+
+        @media (max-width: 800px) {
+
+            .report-grid {
+
+                grid-template-columns: 1fr;
+            }
+
+
+            .page {
+
+                padding: 25px 15px;
+            }
+
+
+            .logo {
+
+                min-width: auto;
+
+                font-size: 19px;
+            }
+
+
+            .nav-links a {
+
+                padding: 10px;
+
+                font-size: 14px;
+            }
+
+
+            .user {
+
+                display: none;
+            }
+
+        }
+
+
+        @media (max-width: 600px) {
+
+            .summary-grid {
+
+                grid-template-columns: 1fr;
+            }
+
+
+            .page-header h1 {
+
+                font-size: 32px;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+
+    <!-- =====================================
+         NAVIGATION
+         ===================================== -->
+
+    <nav class="navbar">
+
+
+        <div class="logo">
+
+            📦 WhatsInStock
+
+        </div>
+
+
+        <div class="nav-links">
+
+            <a href="/">
+                Dashboard
+            </a>
+
+
+            <a href="/inventory">
+                Inventory
+            </a>
+
+
+            <a href="/locations">
+                Locations
+            </a>
+
+
+            <a
+                href="/reports"
+                class="active"
+            >
+                Reports
+            </a>
+
+        </div>
+
+
+        <div class="user">
+
+            👤 User
+
+        </div>
+
+
+    </nav>
+
+
+
+    <!-- =====================================
+         PAGE
+         ===================================== -->
+
+    <main class="page">
+
+
+        <!-- HEADER -->
+
+        <section class="page-header">
+
+            <h1>
+                Inventory Reports
+            </h1>
+
+            <p>
+                Review inventory levels, categories,
+                locations, and low-stock items.
+            </p>
+
+        </section>
+
+
+
+        <!-- =====================================
+             SUMMARY
+             ===================================== -->
+
+        <section class="summary-grid">
+
+
+            <div class="summary-card">
+
+                <h3>
+                    Total Inventory Items
+                </h3>
+
+                <div
+                    id="totalItems"
+                    class="summary-number"
+                >
+                    —
+                </div>
+
+            </div>
+
+
+
+            <div class="summary-card">
+
+                <h3>
+                    Total Units
+                </h3>
+
+                <div
+                    id="totalUnits"
+                    class="summary-number"
+                >
+                    —
+                </div>
+
+            </div>
+
+
+
+            <div class="summary-card">
+
+                <h3>
+                    Low Stock Items
+                </h3>
+
+                <div
+                    id="lowStockItems"
+                    class="summary-number"
+                >
+                    —
+                </div>
+
+            </div>
+
+
+
+            <div class="summary-card">
+
+                <h3>
+                    Locations
+                </h3>
+
+                <div
+                    id="totalLocations"
+                    class="summary-number"
+                >
+                    —
+                </div>
+
+            </div>
+
+
+        </section>
+
+
+
+        <!-- =====================================
+             CATEGORY + LOCATION
+             ===================================== -->
+
+        <section class="report-grid">
+
+
+            <!-- CATEGORY REPORT -->
+
+            <div class="report-card">
+
+                <h2>
+                    Inventory by Category
+                </h2>
+
+
+                <div id="categoryReport">
+
+                    <div class="empty-message">
+                        Loading...
+                    </div>
+
+                </div>
+
+            </div>
+
+
+
+            <!-- LOCATION REPORT -->
+
+            <div class="report-card">
+
+                <h2>
+                    Inventory by Location
+                </h2>
+
+
+                <div class="table-container">
+
+                    <table>
+
+                        <thead>
+
+                            <tr>
+
+                                <th>
+                                    Location
+                                </th>
+
+                                <th>
+                                    Items
+                                </th>
+
+                                <th>
+                                    Units
+                                </th>
+
+                            </tr>
+
+                        </thead>
+
+
+                        <tbody
+                            id="locationReport"
+                        >
+
+                            <tr>
+
+                                <td
+                                    colspan="3"
+                                    class="empty-message"
+                                >
+                                    Loading...
+                                </td>
+
+                            </tr>
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+
+
+            <!-- =================================
+                 LOW STOCK REPORT
+                 ================================= -->
+
+            <div class="report-card full-width">
+
+                <h2>
+                    Low Stock Report
+                </h2>
+
+
+                <div class="table-container">
+
+                    <table>
+
+                        <thead>
+
+                            <tr>
+
+                                <th>
+                                    Item ID
+                                </th>
+
+                                <th>
+                                    Item Name
+                                </th>
+
+                                <th>
+                                    Category
+                                </th>
+
+                                <th>
+                                    Current Stock
+                                </th>
+
+                                <th>
+                                    Minimum Stock
+                                </th>
+
+                                <th>
+                                    Location
+                                </th>
+
+                            </tr>
+
+                        </thead>
+
+
+                        <tbody
+                            id="lowStockReport"
+                        >
+
+                            <tr>
+
+                                <td
+                                    colspan="6"
+                                    class="empty-message"
+                                >
+                                    Loading...
+                                </td>
+
+                            </tr>
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+
+        </section>
+
+
+    </main>
+
+
+
+<script>
+
+
+// ==========================================
+// LOAD REPORTS
+// ==========================================
+
+async function loadReports() {
+
+    try {
+
+
+        // ======================================
+        // GET INVENTORY
+        // ======================================
+
+        const inventoryResponse =
+            await fetch(
+                "/api/inventory"
+            );
+
+
+        if (!inventoryResponse.ok) {
+
+            throw new Error(
+                "Failed to load inventory."
+            );
+
+        }
+
+
+        const inventory =
+            await inventoryResponse.json();
+
+
+
+        // ======================================
+        // GET LOCATIONS
+        // ======================================
+
+        const locationsResponse =
+            await fetch(
+                "/api/locations"
+            );
+
+
+        if (!locationsResponse.ok) {
+
+            throw new Error(
+                "Failed to load locations."
+            );
+
+        }
+
+
+        const locations =
+            await locationsResponse.json();
+
+
+
+        // ======================================
+        // SUMMARY
+        // ======================================
+
+        const totalItems =
+            inventory.length;
+
+
+        const totalUnits =
+            inventory.reduce(
+                (total, item) => {
+
+                    return total +
+                        Number(
+                            item.current_stock
+                        );
+
+                },
+                0
+            );
+
+
+        const lowStock =
+            inventory.filter(item => {
+
+                return Number(
+                    item.current_stock
+                ) <= Number(
+                    item.minimum_stock
+                );
+
+            });
+
+
+        document.getElementById(
+            "totalItems"
+        ).textContent =
+            totalItems;
+
+
+        document.getElementById(
+            "totalUnits"
+        ).textContent =
+            totalUnits;
+
+
+        document.getElementById(
+            "lowStockItems"
+        ).textContent =
+            lowStock.length;
+
+
+        document.getElementById(
+            "totalLocations"
+        ).textContent =
+            locations.length;
+
+
+
+        // ======================================
+        // CATEGORY REPORT
+        // ======================================
+
+        buildCategoryReport(
+            inventory
+        );
+
+
+
+        // ======================================
+        // LOCATION REPORT
+        // ======================================
+
+        buildLocationReport(
+            inventory,
+            locations
+        );
+
+
+
+        // ======================================
+        // LOW STOCK REPORT
+        // ======================================
+
+        buildLowStockReport(
+            lowStock
+        );
+
+
+    } catch (error) {
+
+        console.error(
+            "Reports error:",
+            error
+        );
+
+
+        document.getElementById(
+            "categoryReport"
+        ).innerHTML = `
+
+            <div class="empty-message">
+                Unable to load report data.
+            </div>
+
+        `;
+
+
+        document.getElementById(
+            "locationReport"
+        ).innerHTML = `
+
+            <tr>
+
+                <td
+                    colspan="3"
+                    class="empty-message"
+                >
+                    Unable to load report data.
+                </td>
+
+            </tr>
+
+        `;
+
+
+        document.getElementById(
+            "lowStockReport"
+        ).innerHTML = `
+
+            <tr>
+
+                <td
+                    colspan="6"
+                    class="empty-message"
+                >
+                    Unable to load report data.
+                </td>
+
+            </tr>
+
+        `;
+
+    }
+
+}
+
+
+
+// ==========================================
+// CATEGORY REPORT
+// ==========================================
+
+function buildCategoryReport(
+    inventory
+) {
+
+    const container =
+        document.getElementById(
+            "categoryReport"
+        );
+
+
+    const categories = {};
+
+
+    inventory.forEach(item => {
+
+        const category =
+            item.category || "Uncategorized";
+
+
+        if (!categories[category]) {
+
+            categories[category] = {
+
+                items: 0,
+
+                units: 0
+
+            };
+
+        }
+
+
+        categories[category].items += 1;
+
+
+        categories[category].units +=
+            Number(
+                item.current_stock
+            );
+
+    });
+
+
+    const categoryNames =
+        Object.keys(
+            categories
+        );
+
+
+    if (
+        categoryNames.length === 0
+    ) {
+
+        container.innerHTML = `
+
+            <div class="empty-message">
+                No inventory data available.
+            </div>
+
+        `;
+
+        return;
+
+    }
+
+
+    let maximumUnits = 0;
+
+
+    categoryNames.forEach(
+        category => {
+
+            maximumUnits =
+                Math.max(
+                    maximumUnits,
+                    categories[category].units
+                );
+
+        }
+    );
+
+
+    container.innerHTML =
+        categoryNames
+            .sort()
+            .map(category => {
+
+                const data =
+                    categories[category];
+
+
+                let percentage = 0;
+
+
+                if (
+                    maximumUnits > 0
+                ) {
+
+                    percentage =
+                        (
+                            data.units /
+                            maximumUnits
+                        ) * 100;
+
+                }
+
+
+                return `
+
+                    <div class="category-row">
+
+                        <div
+                            class="category-header"
+                        >
+
+                            <span
+                                class="category-name"
+                            >
+                                ${escapeHtml(
+                                    category
+                                )}
+                            </span>
+
+                            <span
+                                class="category-count"
+                            >
+                                ${data.items}
+                                item(s) —
+                                ${data.units}
+                                unit(s)
+                            </span>
+
+                        </div>
+
+
+                        <div
+                            class="bar-background"
+                        >
+
+                            <div
+                                class="bar"
+                                style="width: ${percentage}%"
+                            ></div>
+
+                        </div>
+
+                    </div>
+
+                `;
+
+            })
+            .join("");
+
+}
+
+
+
+// ==========================================
+// LOCATION REPORT
+// ==========================================
+
+function buildLocationReport(
+    inventory,
+    locations
+) {
+
+    const table =
+        document.getElementById(
+            "locationReport"
+        );
+
+
+    const locationData = {};
+
+
+    locations.forEach(location => {
+
+        locationData[
+            location.location_name
+        ] = {
+
+            items: 0,
+
+            units: 0
+
+        };
+
+    });
+
+
+    inventory.forEach(item => {
+
+        const location =
+            item.location ||
+            "Unassigned";
+
+
+        if (!locationData[location]) {
+
+            locationData[location] = {
+
+                items: 0,
+
+                units: 0
+
+            };
+
+        }
+
+
+        locationData[location].items += 1;
+
+
+        locationData[location].units +=
+            Number(
+                item.current_stock
+            );
+
+    });
+
+
+    const locationNames =
+        Object.keys(
+            locationData
+        );
+
+
+    if (
+        locationNames.length === 0
+    ) {
+
+        table.innerHTML = `
+
+            <tr>
+
+                <td
+                    colspan="3"
+                    class="empty-message"
+                >
+                    No location data available.
+                </td>
+
+            </tr>
+
+        `;
+
+        return;
+
+    }
+
+
+    table.innerHTML =
+        locationNames
+            .sort()
+            .map(location => {
+
+                const data =
+                    locationData[location];
+
+
+                return `
+
+                    <tr>
+
+                        <td>
+                            ${escapeHtml(
+                                location
+                            )}
+                        </td>
+
+                        <td>
+                            ${data.items}
+                        </td>
+
+                        <td>
+                            ${data.units}
+                        </td>
+
+                    </tr>
+
+                `;
+
+            })
+            .join("");
+
+}
+
+
+
+// ==========================================
+// LOW STOCK REPORT
+// ==========================================
+
+function buildLowStockReport(
+    items
+) {
+
+    const table =
+        document.getElementById(
+            "lowStockReport"
+        );
+
+
+    if (items.length === 0) {
+
+        table.innerHTML = `
+
+            <tr>
+
+                <td
+                    colspan="6"
+                    class="empty-message"
+                >
+                    No low-stock items.
+                </td>
+
+            </tr>
+
+        `;
+
+        return;
+
+    }
+
+
+    table.innerHTML =
+        items
+            .sort(
+                (a, b) =>
+                    Number(
+                        a.current_stock
+                    )
+                    -
+                    Number(
+                        b.current_stock
+                    )
+            )
+            .map(item => {
+
+                return `
+
+                    <tr>
+
+                        <td>
+                            ${escapeHtml(
+                                item.item_id
+                            )}
+                        </td>
+
+                        <td>
+                            ${escapeHtml(
+                                item.item_name
+                            )}
+                        </td>
+
+                        <td>
+                            ${escapeHtml(
+                                item.category
+                            )}
+                        </td>
+
+                        <td
+                            class="low-stock"
+                        >
+                            ${item.current_stock}
+                        </td>
+
+                        <td>
+                            ${item.minimum_stock}
+                        </td>
+
+                        <td>
+                            ${escapeHtml(
+                                item.location
+                            )}
+                        </td>
+
+                    </tr>
+
+                `;
+
+            })
+            .join("");
+
+}
+
+
+
+// ==========================================
+// ESCAPE HTML
+// ==========================================
+
+function escapeHtml(value) {
+
+    return String(value)
+
+        .replace(
+            /&/g,
+            "&amp;"
+        )
+
+        .replace(
+            /</g,
+            "&lt;"
+        )
+
+        .replace(
+            />/g,
+            "&gt;"
+        )
+
+        .replace(
+            /"/g,
+            "&quot;"
+        )
+
+        .replace(
+            /'/g,
+            "&#039;"
+        );
+
+}
+
+
+
+// ==========================================
+// INITIALIZE
+// ==========================================
+
+loadReports();
+
+</script>
+
+
+</body>
+
+</html>
