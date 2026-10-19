@@ -1,0 +1,259 @@
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f3f6fa;
+  color: #172b45;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+
+/* Locations page */
+
+.page-content {
+  width: min(1600px, 100%);
+  margin: 0 auto;
+  padding: 28px;
+  color: #173f68;
+}
+
+.page-heading,
+.panel {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 28px;
+  margin-bottom: 24px;
+  box-shadow: 0 5px 18px rgba(20, 45, 70, 0.08);
+}
+
+.page-heading h1 {
+  margin: 0 0 8px;
+  font-size: 36px;
+}
+
+.page-heading p {
+  margin: 0;
+  color: #637b94;
+  font-size: 18px;
+}
+
+.toolbar {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.toolbar input {
+  flex: 1;
+  min-width: 0;
+}
+
+.toolbar input,
+.modal input,
+.modal textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #c7d5e4;
+  border-radius: 7px;
+  font: inherit;
+}
+
+.primary-button,
+.secondary-button,
+.edit-button,
+.delete-button,
+.close-button {
+  border: 0;
+  border-radius: 7px;
+  padding: 11px 16px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-button {
+  background: #287fc4;
+  color: white;
+}
+
+.secondary-button {
+  background: #e5e7eb;
+  color: #222;
+}
+
+.edit-button {
+  background: #d8eafa;
+  color: #17558b;
+}
+
+.delete-button {
+  background: #fbe0e0;
+  color: #a92323;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.data-table th {
+  background: #eaf2fa;
+  padding: 14px;
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 14px;
+  border-bottom: 1px solid #dce5ee;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.notice {
+  padding: 14px 18px;
+  border-radius: 8px;
+  margin-bottom: 18px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notice button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-size: 20px;
+}
+
+.notice.error,
+.form-error {
+  color: #a32323;
+  background: #fde8e8;
+}
+
+.notice.success {
+  color: #17653a;
+  background: #e1f5e8;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.52);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.modal {
+  background: white;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  border-radius: 16px;
+  padding: 28px;
+  box-sizing: border-box;
+  color: #26384d;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.modal-header h2 {
+  margin: 0;
+}
+
+.close-button {
+  background: transparent;
+  color: #777;
+  font-size: 28px;
+  padding: 0 6px;
+}
+
+.modal form {
+  display: grid;
+  gap: 16px;
+}
+
+.modal label {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.modal textarea {
+  resize: vertical;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.form-error {
+  padding: 10px;
+  border-radius: 6px;
+}
+
+@media (max-width: 700px) {
+  .page-content {
+    padding: 14px;
+  }
+
+  .page-heading,
+  .panel {
+    padding: 18px;
+  }
+
+  .page-heading h1 {
+    font-size: 28px;
+  }
+
+  .toolbar {
+    flex-direction: column;
+  }
+
+  .action-buttons {
+    flex-wrap: wrap;
+  }
+}
