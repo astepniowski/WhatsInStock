@@ -1,1 +1,0 @@
-﻿# WhatsInStock API Documentation
