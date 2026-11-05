@@ -1,12 +1,14 @@
-
 import { useEffect, useState } from "react";
 import "./App.css";
 import Locations from "./pages/Locations";
+import UserManagement from "./pages/UserManagement";
+import AccountSettings from "./pages/AccountSettings";
 
-const API = "/api";
+const API = "/api/v1";
 const PAGES = ["Dashboard", "Inventory", "Locations", "Reports"];
 
 const EMPTY_ITEM = {
+  item_id: "",
   item_name: "",
   category: "Electronics",
   current_stock: "0",
@@ -15,10 +17,13 @@ const EMPTY_ITEM = {
 };
 
 async function apiRequest(path, options = {}) {
+  const token = localStorage.getItem("whatsinstock_access_token");
+
   const response = await fetch(`${API}${path}`, {
     ...options,
     headers: {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
   });
@@ -32,22 +37,117 @@ async function apiRequest(path, options = {}) {
   return response.json();
 }
 
-function Navbar({ activePage, setActivePage }) {
+function Navbar({
+  activePage,
+  setActivePage,
+  user,
+  onSignOut,
+}) {
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+
+  const pages = [
+    "Dashboard",
+    "Inventory",
+    "Locations",
+    "Reports",
+    ...(user?.role === "admin" ? ["User Management"] : []),
+  ];
+
   return (
     <nav className="navbar">
       <div className="brand">📦 WhatsInStock</div>
+
       <div className="nav-links">
-        {PAGES.map((page) => (
+        {pages.map((page) => (
           <button
             key={page}
-            className={`nav-link ${activePage === page ? "active" : ""}`}
+            className={`nav-link ${
+              activePage === page ? "active" : ""
+            }`}
             onClick={() => setActivePage(page)}
           >
             {page}
           </button>
         ))}
       </div>
-      <div className="user">👤 User</div>
+
+      <div className="user-menu-container">
+        <button
+          className="user"
+          type="button"
+          onClick={() => setUserMenuOpen((previous) => !previous)}
+        >
+          👤 {user?.username || "User"} ▾
+        </button>
+
+        {userMenuOpen && (
+          <div className="user-dropdown">
+            <div className="user-dropdown-header">
+              <strong>{user?.username || "User"}</strong>
+              <span>{user?.role || "Account"}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowProfile(true);
+                setUserMenuOpen(false);
+              }}
+            >
+              My Profile
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowSettings(true);
+                setUserMenuOpen(false);
+              }}
+            >
+              Account Settings
+            </button>
+
+            <button
+              type="button"
+              className="user-signout"
+              onClick={onSignOut}
+            >
+              Sign Out
+            </button>
+          </div>
+        )}
+      </div>
+
+      {showProfile && (
+        <div
+          className="user-modal-backdrop"
+          onClick={() => setShowProfile(false)}
+        >
+          <section
+            className="user-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2>My Profile</h2>
+            <p>
+              <strong>Username:</strong> {user?.username}
+            </p>
+            <p>
+              <strong>Role:</strong> {user?.role}
+            </p>
+            <button onClick={() => setShowProfile(false)}>
+              Close
+            </button>
+          </section>
+        </div>
+      )}
+
+      {showSettings && (
+        <AccountSettings
+          onClose={() => setShowSettings(false)}
+        />
+      )}
     </nav>
   );
 }
@@ -180,6 +280,7 @@ function InventoryPage({ inventory, locations, refreshData }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [loadingNextId, setLoadingNextId] = useState(false);
 
   const categories = [
     ...new Set(inventory.map((item) => item.category).filter(Boolean)),
@@ -203,20 +304,43 @@ function InventoryPage({ inventory, locations, refreshData }) {
     );
   });
 
-  function openAdd() {
+  async function openAdd() {
     setEditingItem(null);
     setForm({
       ...EMPTY_ITEM,
+      item_id: "Generating...",
       location: "",
     });
     setError("");
     setMessage("");
     setModalOpen(true);
+    setLoadingNextId(true);
+
+    try {
+      const response = await apiRequest("/items/next-id");
+      if (!response?.item_id) {
+        throw new Error("The server did not return the next Item ID.");
+      }
+
+      setForm((previous) => ({
+        ...previous,
+        item_id: response.item_id,
+      }));
+    } catch (err) {
+      setForm((previous) => ({
+        ...previous,
+        item_id: "",
+      }));
+      setError(err.message || "Unable to generate the next Item ID.");
+    } finally {
+      setLoadingNextId(false);
+    }
   }
 
   function openEdit(item) {
     setEditingItem(item);
     setForm({
+      item_id: item.item_id || "",
       item_name: item.item_name || "",
       category: item.category || "Electronics",
       current_stock: String(item.current_stock ?? 0),
@@ -271,21 +395,26 @@ function InventoryPage({ inventory, locations, refreshData }) {
       }
 
       const payload = {
-        ...form,
         item_name: form.item_name.trim(),
-        current_stock: currentStock,
+        category: form.category,
         minimum_stock: minimumStock,
         location: form.location,
       };
 
-      const path = editingItem
-        ? `/inventory/${editingItem.id}`
-        : "/inventory";
-
-      await apiRequest(path, {
-        method: editingItem ? "PUT" : "POST",
-        body: JSON.stringify(payload),
-      });
+      if (editingItem) {
+        await apiRequest(`/items/${editingItem.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiRequest("/items", {
+          method: "POST",
+          body: JSON.stringify({
+            ...payload,
+            current_stock: currentStock,
+          }),
+        });
+      }
 
       setModalOpen(false);
       setEditingItem(null);
@@ -308,7 +437,7 @@ function InventoryPage({ inventory, locations, refreshData }) {
     setMessage("");
 
     try {
-      await apiRequest(`/inventory/${item.id}`, { method: "DELETE" });
+      await apiRequest(`/items/${item.id}`, { method: "DELETE" });
       setMessage("Inventory item deleted.");
       await refreshData();
     } catch (err) {
@@ -316,7 +445,7 @@ function InventoryPage({ inventory, locations, refreshData }) {
     }
   }
 
-  return (
+    return (
     <>
       <PageHeader
         title="Inventory Management"
@@ -429,6 +558,24 @@ function InventoryPage({ inventory, locations, refreshData }) {
 
             <form onSubmit={saveItem}>
               <label>
+                Item ID
+                <input
+                  name="item_id"
+                  value={form.item_id}
+                  readOnly
+                  placeholder={loadingNextId ? "Generating Item ID..." : "Assigned automatically"}
+                  aria-describedby="item-id-help"
+                />
+                {!editingItem && (
+                  <small id="item-id-help">
+                    {loadingNextId
+                      ? "Generating the next available Item ID..."
+                      : "Automatically assigned by WhatsInStock."}
+                  </small>
+                )}
+              </label>
+
+              <label>
                 Item Name
                 <input
                   name="item_name"
@@ -531,7 +678,7 @@ function InventoryPage({ inventory, locations, refreshData }) {
                 <button
                   className="primary-button"
                   type="submit"
-                  disabled={saving || availableLocations.length === 0}
+                  disabled={saving || loadingNextId || availableLocations.length === 0}
                 >
                   {saving ? "Saving..." : "Save Item"}
                 </button>
@@ -726,49 +873,113 @@ export default function App() {
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [token, setToken] = useState(() => localStorage.getItem("whatsinstock_access_token") || "");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
 
-  async function refreshData() {
-    const [inventoryData, locationData] = await Promise.all([
-      apiRequest("/inventory"),
+  async function loadInventoryData() {
+    const [inventoryResponse, locationResponse] = await Promise.all([
+      apiRequest("/items"),
       apiRequest("/locations"),
     ]);
 
-    if (!Array.isArray(inventoryData) || !Array.isArray(locationData)) {
+    if (
+      !inventoryResponse ||
+      !Array.isArray(inventoryResponse.items) ||
+      !Array.isArray(locationResponse)
+    ) {
       throw new Error("The server returned an unexpected data format.");
     }
 
-    setInventory(inventoryData);
-    setLocations(locationData);
+    return {
+      inventory: inventoryResponse.items,
+      locations: locationResponse.map((location) => ({
+        ...location,
+        location_name: location.location_name ?? location.name ?? "",
+      })),
+    };
+  }
+
+  async function refreshData() {
+    const data = await loadInventoryData();
+    setInventory(data.inventory);
+    setLocations(data.locations);
   }
 
   useEffect(() => {
     let active = true;
 
     async function initialize() {
-      try {
-        const [inventoryData, locationData] = await Promise.all([
-          apiRequest("/inventory"),
-          apiRequest("/locations"),
-        ]);
+      if (!token) {
+        setLoading(false);
+        return;
+      }
 
-        if (!Array.isArray(inventoryData) || !Array.isArray(locationData)) {
-          throw new Error("The server returned an unexpected data format.");
-        }
+      setLoading(true);
+      setError("");
+
+      try {
+        const data = await loadInventoryData();
+        const userData = await apiRequest("/auth/me");
 
         if (active) {
-          setInventory(inventoryData);
-          setLocations(locationData);
+          setInventory(data.inventory);
+          setLocations(data.locations);
+          setCurrentUser(userData);
         }
       } catch (err) {
-        if (active) setError(err.message || "Unable to load data.");
+        if (active) {
+          setError(err.message || "Unable to load data.");
+
+          if (err.message.includes("401")) {
+            localStorage.removeItem("whatsinstock_access_token");
+            setToken("");
+          }
+        }
       } finally {
         if (active) setLoading(false);
       }
     }
 
     initialize();
-    return () => { active = false; };
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    setLoggingIn(true);
+    setError("");
+
+    try {
+      const response = await fetch(`${API}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.detail || data.error || "Login failed. Check your username and password.");
+      }
+
+      if (!data.access_token) {
+        throw new Error("The server did not return an access token.");
+      }
+
+      localStorage.setItem("whatsinstock_access_token", data.access_token);
+      setToken(data.access_token);
+      setPassword("");
+    } catch (err) {
+      setError(err.message || "Unable to sign in.");
+    } finally {
+      setLoggingIn(false);
+    }
+  }
 
   async function handleRefresh() {
     try {
@@ -780,9 +991,70 @@ export default function App() {
     }
   }
 
+  if (!token) {
+    return (
+      <div className="app">
+        <main className="page-container">
+          <section className="card login-card">
+            <PageHeader
+              title="WhatsInStock Login"
+              description="Sign in to manage your inventory."
+            />
+
+            <form onSubmit={handleLogin}>
+              <label>
+                Username
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </label>
+
+              <label>
+                Password
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+
+              {error && (
+                <div className="error-message" role="alert">
+                  {error}
+                </div>
+              )}
+
+              <button type="submit" disabled={loggingIn}>
+                {loggingIn ? "Signing in..." : "Sign In"}
+              </button>
+            </form>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="app">
-      <Navbar activePage={activePage} setActivePage={setActivePage} />
+      <Navbar
+        activePage={activePage}
+        setActivePage={setActivePage}
+        user={currentUser}
+        onSignOut={() => {
+          localStorage.removeItem("whatsinstock_access_token");
+          setToken("");
+          setCurrentUser(null);
+          setInventory([]);
+          setLocations([]);
+          setActivePage("Dashboard");
+    }}
+  />
 
       <main className="page-container">
         {loading ? (
@@ -824,6 +1096,19 @@ export default function App() {
             {activePage === "Reports" && (
               <ReportsPage inventory={inventory} locations={locations} />
             )}
+
+            {activePage === "User Management" &&
+              currentUser?.role === "admin" && (
+                <UserManagement />
+              )}
+
+            {activePage === "User Management" &&
+              currentUser?.role !== "admin" && (
+               <PageHeader
+                title="Access Denied"
+                description="You do not have permission to access User Management."
+              />
+              )}
           </>
         )}
       </main>

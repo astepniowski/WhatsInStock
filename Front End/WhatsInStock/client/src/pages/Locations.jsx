@@ -1,7 +1,7 @@
-
+﻿
 import { useEffect, useMemo, useState } from "react";
 
-const API = "/api";
+const API = "/api/v1";
 
 const emptyForm = {
   location_id: "",
@@ -28,6 +28,7 @@ export default function Locations() {
       ...options,
       headers: {
         "Content-Type": "application/json",
+        ...(localStorage.getItem("whatsinstock_access_token") ? { Authorization: `Bearer ${localStorage.getItem("whatsinstock_access_token")}` } : {}),
         ...options.headers,
       },
     });
@@ -48,11 +49,11 @@ export default function Locations() {
     try {
       const [locationData, inventoryData] = await Promise.all([
         request(`${API}/locations`),
-        request(`${API}/inventory`),
+        request(`${API}/items`),
       ]);
 
-      setLocations(locationData);
-      setInventory(inventoryData);
+      setLocations(locationData.map((location) => ({ ...location, location_name: location.location_name ?? location.name ?? "" })));
+      setInventory(Array.isArray(inventoryData.items) ? inventoryData.items : []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -431,3 +432,7 @@ export default function Locations() {
     </main>
   );
 }
+
+
+
+
