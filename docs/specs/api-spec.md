@@ -82,8 +82,8 @@ Additionally, the API should adhere to the following conventions:
 {
   "sku":
   "name":
-  "quantity":
-  "reorder_point":
+  "current_stock":
+  "minimum_stock":
   "location_id":
 }
 ```
@@ -93,8 +93,8 @@ Additionally, the API should adhere to the following conventions:
   "id":
   "sku":
   "name":
-  "quantity":
-  "reorder_point":
+  "current_stock":
+  "minimum_stock":
   "location_id":
   "created_at": {timestamp}
   "updated_at": {timestamp}
