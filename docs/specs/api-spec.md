@@ -83,7 +83,7 @@ Additionally, the API should adhere to the following conventions:
   "sku":
   "name":
   "current_stock":
-  "reorder_point":
+  "minimum_stock":
   "location_id":
 }
 ```
@@ -94,7 +94,7 @@ Additionally, the API should adhere to the following conventions:
   "sku":
   "name":
   "current_stock":
-  "reorder_point":
+  "minimum_stock":
   "location_id":
   "created_at": {timestamp}
   "updated_at": {timestamp}
@@ -176,7 +176,7 @@ Returns adjustments for an item, newest first.
 
 **Auth Required?: Yes**
 
-*Items where current_stock <= reorder_point, optionally should be able to be filtered by location_id. Same shape as* **GET /items***.*
+*Items where current_stock <= minimum_stock, optionally should be able to be filtered by location_id. Same shape as* **GET /items***.*
 
 ### Items (single item)
 
@@ -194,14 +194,14 @@ Returns adjustments for an item, newest first.
 
 **Auth Required: Yes (manager or admin)**
 
-*Update an item's details. Any subset of sku, name, reorder_point and location_id may be sent. current_stock is not accepted here: use POST /items/{id}/adjust so that every stock change is recorded in history.*
+*Update an item's details. Any subset of sku, name, minimum_stock and location_id may be sent. current_stock is not accepted here: use POST /items/{id}/adjust so that every stock change is recorded in history.*
 
 **Request body:**
 
 ```json
 {
   "name": "Widget, blue",
-  "reorder_point": 30
+  "minimum_stock": 30
 }
 ```
 
