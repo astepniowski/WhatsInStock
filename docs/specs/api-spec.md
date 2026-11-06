@@ -82,7 +82,7 @@ Additionally, the API should adhere to the following conventions:
 {
   "sku":
   "name":
-  "quantity":
+  "current_stock":
   "reorder_point":
   "location_id":
 }
@@ -93,7 +93,7 @@ Additionally, the API should adhere to the following conventions:
   "id":
   "sku":
   "name":
-  "quantity":
+  "current_stock":
   "reorder_point":
   "location_id":
   "created_at": {timestamp}
@@ -126,7 +126,7 @@ Additionally, the API should adhere to the following conventions:
 
 **Auth Required: Yes**
 
-*Increase or decrease the quantity. Prefer this over a* PATCH *so every change is recorded in history.*
+*Increase or decrease the current_stock. Prefer this over a* PATCH *so every change is recorded in history.*
 
 ```json
 {
@@ -163,7 +163,7 @@ Returns adjustments for an item, newest first.
     "delta": -15,
     "reason": "sale",
     "note": "Order #8812",
-    "quantity_after": 105,
+    "current_stock_after": 105,
     "user_id": 7,
     "created_at": "2026-10-02T16:02:11Z"
   }
@@ -176,7 +176,7 @@ Returns adjustments for an item, newest first.
 
 **Auth Required?: Yes**
 
-*Items where quantity <= reorder_point, optionally should be able to be filtered by location_id. Same shape as* **GET /items***.*
+*Items where current_stock <= reorder_point, optionally should be able to be filtered by location_id. Same shape as* **GET /items***.*
 
 ### Items (single item)
 
@@ -194,7 +194,7 @@ Returns adjustments for an item, newest first.
 
 **Auth Required: Yes (manager or admin)**
 
-*Update an item's details. Any subset of sku, name, reorder_point and location_id may be sent. quantity is not accepted here: use POST /items/{id}/adjust so that every stock change is recorded in history.*
+*Update an item's details. Any subset of sku, name, reorder_point and location_id may be sent. current_stock is not accepted here: use POST /items/{id}/adjust so that every stock change is recorded in history.*
 
 **Request body:**
 
@@ -207,7 +207,7 @@ Returns adjustments for an item, newest first.
 
 **Response: 200 - the updated item**
 
-**Errors: 404 if the item does not exist, 409 if the new sku already exists, 422 if quantity is included**
+**Errors: 404 if the item does not exist, 409 if the new sku already exists, 422 if current_stock is included**
 
 **DELETE /items/{id}**
 
