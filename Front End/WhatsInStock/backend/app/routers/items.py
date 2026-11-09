@@ -1,202 +1,89 @@
 
-from typing import Literal
+import sqlite3
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.auth import get_current_user, require_roles
 from app.database import get_db_connection
+from app.item_schemas import (
+    InventoryItemCreate,
+    InventoryItemUpdate,
+    StockAdjustment,
+)
 
 router = APIRouter(prefix="/api/v1/items", tags=["Items"])
 
 
-# ---------------------------------------------------------
-# ITEM ID GENERATION
-# ---------------------------------------------------------
+def utc_timestamp() -> str:
+    """Return an ISO 8601 UTC timestamp."""
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
-def initialize_item_id_sequence(connection):
-    """
-    Create and initialize the persistent Item ID sequence.
 
-    Existing ITM-### identifiers are inspected only when the
-    sequence table is first initialized.
-    """
+def fetch_item(connection, item_id: int, include_deleted: bool = False):
+    """Fetch an inventory item, excluding deleted items by default."""
+    query = "SELECT * FROM inventory WHERE id = ?"
 
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS inventory_item_id_sequence (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            next_number INTEGER NOT NULL
-        )
-        """
-    )
+    if not include_deleted:
+        query += " AND is_deleted = 0"
 
-    existing = connection.execute(
-        """
-        SELECT next_number
-        FROM inventory_item_id_sequence
-        WHERE id = 1
-        """
+    return connection.execute(query, (item_id,)).fetchone()
+
+
+def validate_location(connection, location_id: int) -> None:
+    """Raise 404 when the requested location does not exist."""
+    location = connection.execute(
+        "SELECT id FROM locations WHERE id = ?",
+        (location_id,),
     ).fetchone()
 
-    if existing is None:
-        rows = connection.execute(
-            """
-            SELECT item_id
-            FROM inventory
-            """
-        ).fetchall()
-
-        highest = 0
-
-        for row in rows:
-            value = row["item_id"]
-
-            if value.startswith("ITM-"):
-                suffix = value[4:]
-
-                if suffix.isdigit():
-                    highest = max(highest, int(suffix))
-
-        connection.execute(
-            """
-            INSERT INTO inventory_item_id_sequence (id, next_number)
-            VALUES (1, ?)
-            """,
-            (highest + 1,),
+    if location is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Location not found",
         )
 
-    return connection.execute(
-        """
-        SELECT next_number
-        FROM inventory_item_id_sequence
-        WHERE id = 1
-        """
-    ).fetchone()["next_number"]
 
+def check_duplicate_sku(
+    connection,
+    sku: str,
+    exclude_item_id: int | None = None,
+) -> None:
+    """Reject an SKU already assigned to another inventory item."""
+    if exclude_item_id is None:
+        existing = connection.execute(
+            """
+            SELECT id
+            FROM inventory
+            WHERE sku = ? COLLATE NOCASE
+            """,
+            (sku,),
+        ).fetchone()
+    else:
+        existing = connection.execute(
+            """
+            SELECT id
+            FROM inventory
+            WHERE sku = ? COLLATE NOCASE
+              AND id != ?
+            """,
+            (sku, exclude_item_id),
+        ).fetchone()
 
-def reserve_next_item_id(connection):
-    """
-    Reserve and advance the next Item ID.
-
-    Call this inside a transaction to prevent concurrent
-    requests from receiving the same identifier.
-    """
-
-    next_number = initialize_item_id_sequence(connection)
-
-    connection.execute(
-        """
-        UPDATE inventory_item_id_sequence
-        SET next_number = ?
-        WHERE id = 1
-        """,
-        (next_number + 1,),
-    )
-
-    return f"ITM-{next_number:03d}"
-
-
-@router.get("/next-id")
-def get_next_item_id(
-    user: dict = Depends(require_roles("manager", "admin")),
-):
-    """Preview the next automatically generated inventory ID."""
-
-    connection = get_db_connection()
-
-    try:
-        connection.execute("BEGIN IMMEDIATE")
-
-        next_number = initialize_item_id_sequence(connection)
-
-        connection.commit()
-
-        return {
-            "item_id": f"ITM-{next_number:03d}"
-        }
-
-    except Exception:
-        connection.rollback()
-        raise
-
-    finally:
-        connection.close()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An inventory item with this SKU already exists",
+        )
 
 
 # ---------------------------------------------------------
-# REQUEST MODELS
-# ---------------------------------------------------------
-
-class StockAdjustment(BaseModel):
-    delta: int
-    reason: Literal[
-        "received",
-        "sale",
-        "damaged",
-        "count_correction",
-        "transfer",
-    ]
-    note: str | None = None
-
-
-class InventoryItemCreate(BaseModel):
-    item_name: str = Field(
-        ...,
-        min_length=1,
-        max_length=150,
-    )
-    category: str = Field(
-        ...,
-        min_length=1,
-        max_length=100,
-    )
-    current_stock: int = Field(
-        ...,
-        ge=0,
-        description="Current quantity in stock",
-    )
-    minimum_stock: int = Field(
-        ...,
-        ge=0,
-        description="Minimum desired stock quantity",
-    )
-    location: str = Field(
-        ...,
-        min_length=1,
-        max_length=100,
-    )
-
-
-class InventoryItemUpdate(BaseModel):
-    item_name: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=150,
-    )
-    category: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=100,
-    )
-    minimum_stock: int | None = Field(
-        default=None,
-        ge=0,
-    )
-    location: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=100,
-    )
-
-
-# ---------------------------------------------------------
-# INVENTORY LIST
+# LIST INVENTORY ITEMS
 # ---------------------------------------------------------
 
 @router.get("")
 def get_items(
-    location_id: str | None = None,
+    location_id: int | None = Query(default=None, gt=0),
     below_reorder: bool = False,
     search: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
@@ -208,42 +95,45 @@ def get_items(
     connection = get_db_connection()
 
     try:
-        conditions = []
+        conditions = ["is_deleted = 0"]
         parameters = []
 
-        if location_id:
-            conditions.append("location = ?")
+        if location_id is not None:
+            conditions.append("location_id = ?")
             parameters.append(location_id)
 
         if below_reorder:
-            conditions.append("current_stock <= minimum_stock")
+            conditions.append("quantity <= reorder_point")
 
         if search and search.strip():
             search_term = f"%{search.strip()}%"
-
-            conditions.append(
-                "(item_id LIKE ? OR item_name LIKE ? OR category LIKE ?)"
-            )
-
-            parameters.extend(
-                [search_term, search_term, search_term]
-            )
+            conditions.append("(sku LIKE ? OR name LIKE ?)")
+            parameters.extend([search_term, search_term])
 
         where_clause = ""
-
         if conditions:
             where_clause = "WHERE " + " AND ".join(conditions)
 
-        total_row = connection.execute(
-            f"SELECT COUNT(*) AS total FROM inventory {where_clause}",
+        total = connection.execute(
+            f"""
+            SELECT COUNT(*) AS total
+            FROM inventory
+            {where_clause}
+            """,
             parameters,
-        ).fetchone()
-
-        total = total_row["total"]
+        ).fetchone()["total"]
 
         rows = connection.execute(
             f"""
-            SELECT *
+            SELECT
+                id,
+                sku,
+                name,
+                quantity,
+                reorder_point,
+                location_id,
+                created_at,
+                updated_at
             FROM inventory
             {where_clause}
             ORDER BY id
@@ -270,60 +160,68 @@ def create_item(
     item: InventoryItemCreate,
     user: dict = Depends(require_roles("manager", "admin")),
 ):
-    """Create an inventory item with an automatically generated ID."""
-
-    item_name = item.item_name.strip()
-    category = item.category.strip()
-    location = item.location.strip()
-
-    if not item_name or not category or not location:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Item name, category, and location cannot be blank",
-        )
+    """Create an inventory item using a user-entered SKU."""
 
     connection = get_db_connection()
 
     try:
-        # Acquire a write lock before generating the ID.
         connection.execute("BEGIN IMMEDIATE")
 
-        item_id = reserve_next_item_id(connection)
+        check_duplicate_sku(connection, item.sku)
+        validate_location(connection, item.location_id)
+
+        timestamp = utc_timestamp()
 
         cursor = connection.execute(
             """
             INSERT INTO inventory (
-                item_id,
-                item_name,
-                category,
-                current_stock,
-                minimum_stock,
-                location
+                sku,
+                name,
+                quantity,
+                reorder_point,
+                location_id,
+                created_at,
+                updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                item_id,
-                item_name,
-                category,
-                item.current_stock,
-                item.minimum_stock,
-                location,
+                item.sku,
+                item.name,
+                item.quantity,
+                item.reorder_point,
+                item.location_id,
+                timestamp,
+                timestamp,
             ),
         )
 
-        created_item = connection.execute(
-            "SELECT * FROM inventory WHERE id = ?",
-            (cursor.lastrowid,),
-        ).fetchone()
+        created_item = fetch_item(connection, cursor.lastrowid)
 
         connection.commit()
 
-        return {
-            "message": "Inventory item created successfully",
-            "item": dict(created_item),
-            "created_by": user["username"],
-        }
+        return dict(created_item)
+
+    except HTTPException:
+        connection.rollback()
+        raise
+
+    except sqlite3.IntegrityError as error:
+        connection.rollback()
+
+        if "inventory.sku" in str(error):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An inventory item with this SKU already exists",
+            ) from error
+
+        if "inventory.location_id" in str(error):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Location not found",
+            ) from error
+
+        raise
 
     except Exception:
         connection.rollback()
@@ -343,7 +241,7 @@ def update_item(
     item: InventoryItemUpdate,
     user: dict = Depends(require_roles("manager", "admin")),
 ):
-    """Update only the inventory fields provided."""
+    """Update editable inventory fields without changing quantity."""
 
     update_data = item.model_dump(exclude_unset=True)
 
@@ -353,25 +251,12 @@ def update_item(
             detail="At least one field must be provided for an update",
         )
 
-    for field in ("item_name", "category", "location"):
-        if field in update_data:
-            value = update_data[field].strip()
-
-            if not value:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail=f"{field} cannot be blank",
-                )
-
-            update_data[field] = value
-
     connection = get_db_connection()
 
     try:
-        existing_item = connection.execute(
-            "SELECT id FROM inventory WHERE id = ?",
-            (item_id,),
-        ).fetchone()
+        connection.execute("BEGIN IMMEDIATE")
+
+        existing_item = fetch_item(connection, item_id)
 
         if existing_item is None:
             raise HTTPException(
@@ -379,11 +264,21 @@ def update_item(
                 detail="Inventory item not found",
             )
 
+        if "sku" in update_data:
+            check_duplicate_sku(
+                connection,
+                update_data["sku"],
+                exclude_item_id=item_id,
+            )
+
+        if "location_id" in update_data:
+            validate_location(connection, update_data["location_id"])
+
         allowed_columns = {
-            "item_name",
-            "category",
-            "minimum_stock",
-            "location",
+            "sku",
+            "name",
+            "reorder_point",
+            "location_id",
         }
 
         columns = [
@@ -398,30 +293,50 @@ def update_item(
                 detail="No valid fields were provided for an update",
             )
 
-        assignments = ", ".join(
+        assignments = [
             f"{column} = ?" for column in columns
-        )
+        ]
+        assignments.append("updated_at = ?")
 
         values = [update_data[column] for column in columns]
+        values.append(utc_timestamp())
         values.append(item_id)
 
         connection.execute(
-            f"UPDATE inventory SET {assignments} WHERE id = ?",
+            f"""
+            UPDATE inventory
+            SET {", ".join(assignments)}
+            WHERE id = ?
+            """,
             values,
         )
 
+        updated_item = fetch_item(connection, item_id)
+
         connection.commit()
 
-        updated_item = connection.execute(
-            "SELECT * FROM inventory WHERE id = ?",
-            (item_id,),
-        ).fetchone()
+        return dict(updated_item)
 
-        return {
-            "message": "Inventory item updated successfully",
-            "item": dict(updated_item),
-            "updated_by": user["username"],
-        }
+    except HTTPException:
+        connection.rollback()
+        raise
+
+    except sqlite3.IntegrityError as error:
+        connection.rollback()
+
+        if "inventory.sku" in str(error):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An inventory item with this SKU already exists",
+            ) from error
+
+        if "inventory.location_id" in str(error):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Location not found",
+            ) from error
+
+        raise
 
     except Exception:
         connection.rollback()
@@ -443,15 +358,14 @@ def delete_item(
     item_id: int,
     user: dict = Depends(require_roles("manager", "admin")),
 ):
-    """Delete an inventory item for managers and administrators."""
+    """Soft-delete an item while preserving its inventory and history."""
 
     connection = get_db_connection()
 
     try:
-        existing_item = connection.execute(
-            "SELECT id FROM inventory WHERE id = ?",
-            (item_id,),
-        ).fetchone()
+        connection.execute("BEGIN IMMEDIATE")
+
+        existing_item = fetch_item(connection, item_id)
 
         if existing_item is None:
             raise HTTPException(
@@ -459,29 +373,137 @@ def delete_item(
                 detail="Inventory item not found",
             )
 
-        try:
-            connection.execute(
-                "DELETE FROM inventory WHERE id = ?",
-                (item_id,),
+        connection.execute(
+            """
+            UPDATE inventory
+            SET is_deleted = 1,
+                deleted_at = ?,
+                deleted_by = ?
+            WHERE id = ? AND is_deleted = 0
+            """,
+            (utc_timestamp(), user["username"], item_id),
+        )
+
+        connection.commit()
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    except HTTPException:
+        connection.rollback()
+        raise
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+
+# ---------------------------------------------------------
+# LIST DELETED INVENTORY ITEMS
+# ---------------------------------------------------------
+
+@router.get("/deleted")
+def get_deleted_items(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    user: dict = Depends(require_roles("manager", "admin")),
+):
+    """Return deleted inventory items for managers and administrators."""
+
+    connection = get_db_connection()
+
+    try:
+        total = connection.execute(
+            """
+            SELECT COUNT(*) AS total
+            FROM inventory
+            WHERE is_deleted = 1
+            """
+        ).fetchone()["total"]
+
+        rows = connection.execute(
+            """
+            SELECT
+                id,
+                sku,
+                name,
+                quantity,
+                reorder_point,
+                location_id,
+                created_at,
+                updated_at,
+                deleted_at,
+                deleted_by
+            FROM inventory
+            WHERE is_deleted = 1
+            ORDER BY deleted_at DESC, id DESC
+            LIMIT ? OFFSET ?
+            """,
+            (limit, offset),
+        ).fetchall()
+
+        return {
+            "total": total,
+            "items": [dict(row) for row in rows],
+        }
+
+    finally:
+        connection.close()
+
+
+# ---------------------------------------------------------
+# RESTORE DELETED INVENTORY ITEM
+# ---------------------------------------------------------
+
+@router.post("/{item_id}/restore")
+def restore_item(
+    item_id: int,
+    user: dict = Depends(require_roles("manager", "admin")),
+):
+    """Restore a deleted inventory item without changing its history."""
+
+    connection = get_db_connection()
+
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+
+        existing_item = fetch_item(
+            connection,
+            item_id,
+            include_deleted=True,
+        )
+
+        if existing_item is None or existing_item["is_deleted"] != 1:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Deleted inventory item not found",
             )
 
-            connection.commit()
+        connection.execute(
+            """
+            UPDATE inventory
+            SET is_deleted = 0,
+                deleted_at = NULL,
+                deleted_by = NULL,
+                updated_at = ?
+            WHERE id = ? AND is_deleted = 1
+            """,
+            (utc_timestamp(), item_id),
+        )
 
-        except Exception as error:
-            connection.rollback()
+        restored_item = fetch_item(connection, item_id)
 
-            if "FOREIGN KEY constraint failed" in str(error):
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "This item cannot be deleted because it has stock "
-                        "history. Preserve the historical records."
-                    ),
-                ) from error
+        connection.commit()
+        return dict(restored_item)
 
-            raise
+    except HTTPException:
+        connection.rollback()
+        raise
 
-        return None
+    except Exception:
+        connection.rollback()
+        raise
 
     finally:
         connection.close()
@@ -501,14 +523,11 @@ def get_item(
     connection = get_db_connection()
 
     try:
-        row = connection.execute(
-            "SELECT * FROM inventory WHERE id = ?",
-            (item_id,),
-        ).fetchone()
+        row = fetch_item(connection, item_id)
 
         if row is None:
             raise HTTPException(
-                status_code=404,
+                status_code=status.HTTP_404_NOT_FOUND,
                 detail="Inventory item not found",
             )
 
@@ -528,20 +547,12 @@ def adjust_stock(
     adjustment: StockAdjustment,
     user: dict = Depends(get_current_user),
 ):
-    """Adjust stock and record the authenticated user's identity."""
+    """Adjust inventory and record the authenticated user."""
 
     if adjustment.delta == 0:
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Adjustment delta cannot be zero",
-        )
-
-    reason = adjustment.reason.strip()
-
-    if not reason:
-        raise HTTPException(
-            status_code=400,
-            detail="Reason cannot be empty",
         )
 
     note = adjustment.note.strip() if adjustment.note else None
@@ -552,32 +563,38 @@ def adjust_stock(
         connection.execute("BEGIN IMMEDIATE")
 
         item = connection.execute(
-            "SELECT id, current_stock FROM inventory WHERE id = ?",
+            """
+            SELECT id, quantity
+            FROM inventory
+            WHERE id = ? AND is_deleted = 0
+            """,
             (item_id,),
         ).fetchone()
 
         if item is None:
             raise HTTPException(
-                status_code=404,
+                status_code=status.HTTP_404_NOT_FOUND,
                 detail="Inventory item not found",
             )
 
-        previous_quantity = item["current_stock"]
+        previous_quantity = item["quantity"]
         new_quantity = previous_quantity + adjustment.delta
 
         if new_quantity < 0:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Adjustment would make stock negative",
             )
+
+        timestamp = utc_timestamp()
 
         connection.execute(
             """
             UPDATE inventory
-            SET current_stock = ?
+            SET quantity = ?, updated_at = ?
             WHERE id = ?
             """,
-            (new_quantity, item_id),
+            (new_quantity, timestamp, item_id),
         )
 
         connection.execute(
@@ -589,33 +606,34 @@ def adjust_stock(
                 new_quantity,
                 reason,
                 changed_by,
+                user_id,
+                created_at,
                 note
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item_id,
                 adjustment.delta,
                 previous_quantity,
                 new_quantity,
-                reason,
+                adjustment.reason,
                 user["username"],
+                user["id"],
+                timestamp,
                 note,
             ),
         )
 
+        updated_item = fetch_item(connection, item_id)
+
         connection.commit()
 
-        return {
-            "item_id": item_id,
-            "previous_quantity": previous_quantity,
-            "delta": adjustment.delta,
-            "new_quantity": new_quantity,
-            "reason": reason,
-            "note": note,
-            "changed_by": user["username"],
-            "message": "Stock adjusted successfully",
-        }
+        return dict(updated_item)
+
+    except HTTPException:
+        connection.rollback()
+        raise
 
     except Exception:
         connection.rollback()
@@ -636,37 +654,47 @@ def get_stock_history(
     offset: int = Query(default=0, ge=0),
     user: dict = Depends(get_current_user),
 ):
-    """Return stock adjustment history to authenticated users."""
+    """Return stock history, restricting deleted items to managers and admins."""
 
     connection = get_db_connection()
 
     try:
         item = connection.execute(
-            "SELECT id FROM inventory WHERE id = ?",
+            """
+            SELECT id, is_deleted
+            FROM inventory
+            WHERE id = ?
+            """,
             (item_id,),
         ).fetchone()
 
         if item is None:
             raise HTTPException(
-                status_code=404,
+                status_code=status.HTTP_404_NOT_FOUND,
                 detail="Inventory item not found",
+            )
+
+        if item["is_deleted"] == 1 and user["role"] not in ("manager", "admin"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to view deleted item history",
             )
 
         rows = connection.execute(
             """
             SELECT
                 id,
-                inventory_id,
                 quantity_change AS delta,
                 previous_quantity,
-                new_quantity AS quantity_after,
                 reason,
-                changed_by AS user_id,
-                created_at,
-                note
+                note,
+                new_quantity AS quantity_after,
+                changed_by AS username,
+                user_id,
+                created_at
             FROM stock_history
             WHERE inventory_id = ?
-            ORDER BY id DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT ? OFFSET ?
             """,
             (item_id, limit, offset),

@@ -1,7 +1,5 @@
-
 import { useEffect, useState } from "react";
-
-const API = "/api/v1";
+import { userApi } from "../api/api";
 
 // PasswordField is defined OUTSIDE AccountSettings.
 // This prevents React from remounting the input after every keystroke.
@@ -57,39 +55,34 @@ function AccountSettings({ onClose }) {
   const [passwordError, setPasswordError] = useState("");
 
   useEffect(() => {
-    loadProfile();
-  }, []);
+  let active = true;
 
-  async function loadProfile() {
-    setLoading(true);
-    setProfileError("");
-
+  async function fetchProfile() {
     try {
-      const token = localStorage.getItem("whatsinstock_access_token");
+      const data = await userApi.getMe();
 
-      const response = await fetch(`${API}/users/me`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.detail || "Unable to load account information."
+      if (active) {
+        setProfile(data);
+      }
+    } catch (error) {
+      if (active) {
+        setProfileError(
+          error.message || "Unable to load account information."
         );
       }
-
-      setProfile(data);
-    } catch (error) {
-      setProfileError(
-        error.message || "Unable to load account information."
-      );
     } finally {
-      setLoading(false);
+      if (active) {
+        setLoading(false);
+      }
     }
   }
+
+  fetchProfile();
+
+  return () => {
+    active = false;
+  };
+}, []);
 
   async function handlePasswordChange(event) {
     event.preventDefault();
@@ -121,30 +114,13 @@ function AccountSettings({ onClose }) {
       return;
     }
 
-    setPasswordLoading(true);
+        setPasswordLoading(true);
 
     try {
-      const token = localStorage.getItem("whatsinstock_access_token");
-
-      const response = await fetch(`${API}/users/me/password`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword,
-        }),
+      await userApi.changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.detail || "Unable to update your password."
-        );
-      }
 
       setPasswordMessage(
         "Your password was successfully updated."
@@ -153,7 +129,6 @@ function AccountSettings({ onClose }) {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-
     } catch (error) {
       setPasswordError(
         error.message || "Unable to update your password."

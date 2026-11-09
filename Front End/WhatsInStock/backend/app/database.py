@@ -1,8 +1,17 @@
+
+import os
 import sqlite3
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATABASE_PATH = PROJECT_ROOT / "data" / "whatsinstock.db"
+
+# Allow tests to use a separate SQLite database without changing production data.
+DATABASE_PATH = Path(
+    os.environ.get(
+        "WHATSINSTOCK_DATABASE_PATH",
+        str(PROJECT_ROOT / "data" / "whatsinstock.db"),
+    )
+).resolve()
 
 
 def get_db_connection():
@@ -27,22 +36,29 @@ def initialize_database():
                 new_quantity INTEGER NOT NULL,
                 reason TEXT NOT NULL,
                 changed_by TEXT,
+                user_id INTEGER,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (inventory_id)
-                    REFERENCES inventory(id)
-                    ON DELETE RESTRICT
+                note TEXT
             )
             """
         )
 
-        # Add the note column to existing databases when needed.
-        history_columns = connection.execute(
-            "PRAGMA table_info(stock_history)"
-        ).fetchall()
+        # Add missing columns to existing databases without rebuilding tables.
+        history_columns = {
+            column["name"]
+            for column in connection.execute(
+                "PRAGMA table_info(stock_history)"
+            ).fetchall()
+        }
 
-        if not any(column["name"] == "note" for column in history_columns):
+        if "note" not in history_columns:
             connection.execute(
                 "ALTER TABLE stock_history ADD COLUMN note TEXT"
+            )
+
+        if "user_id" not in history_columns:
+            connection.execute(
+                "ALTER TABLE stock_history ADD COLUMN user_id INTEGER"
             )
 
         connection.execute(

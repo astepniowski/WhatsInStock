@@ -4,8 +4,9 @@ from pydantic import BaseModel, Field
 from app.auth import (
     create_access_token,
     get_current_user,
-    verify_password,
+    verify_password_and_update,
 )
+
 from app.database import get_db_connection
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
@@ -28,9 +29,10 @@ class LoginResponse(BaseModel):
     expires_in: int = 86400
 
 
+
 @router.post("/login", response_model=LoginResponse)
 def login(credentials: LoginRequest):
-    """Authenticate a user using JSON credentials."""
+    """Authenticate a user and upgrade legacy password hashes when possible."""
 
     connection = get_db_connection()
 
@@ -44,19 +46,40 @@ def login(credentials: LoginRequest):
             (credentials.username,),
         ).fetchone()
 
-        if (
-            user is None
-            or user["is_active"] != 1
-            or not verify_password(
-                credentials.password,
-                user["password_hash"],
-            )
-        ):
+        if user is None or user["is_active"] != 1:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Incorrect username or password",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+
+        valid_password, upgraded_hash = verify_password_and_update(
+            credentials.password,
+            user["password_hash"],
+        )
+
+        if not valid_password:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Incorrect username or password",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        # Upgrade an Argon2 hash only after successful authentication.
+        if upgraded_hash:
+            connection.execute(
+                """
+                UPDATE users
+                SET password_hash = ?
+                WHERE id = ? AND password_hash = ?
+                """,
+                (
+                    upgraded_hash,
+                    user["id"],
+                    user["password_hash"],
+                ),
+            )
+            connection.commit()
 
         token = create_access_token(dict(user))
 

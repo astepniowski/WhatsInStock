@@ -1500,3 +1500,520 @@
     font-size: 13px;
   }
 }
+
+/* =========================================
+   API V1.1 - SHARED APPLICATION COMPONENTS
+========================================= */
+
+.page-container {
+  width: 100%;
+}
+
+.page-header {
+  margin-bottom: 24px;
+}
+
+.page-header h1 {
+  font-size: 32px;
+}
+
+.card {
+  margin-bottom: 24px;
+}
+
+.error-banner,
+.error-message {
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border-radius: 8px;
+  background: #f9dddd;
+  color: #a52323;
+}
+
+.success-message {
+  padding: 13px 16px;
+  margin-bottom: 16px;
+  border-radius: 7px;
+  background: #dff4e5;
+  color: #216c39;
+}
+
+.loading-state,
+.empty-state,
+.access-denied {
+  padding: 28px;
+  text-align: center;
+  color: #61748a;
+}
+
+.field-error {
+  display: block;
+  margin-top: 5px;
+  color: #a52323;
+  font-size: 13px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+  color: #26384d;
+  font-weight: 600;
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #cbd7e5;
+  border-radius: 7px;
+  background: white;
+  color: #172b45;
+  font-weight: normal;
+}
+
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus,
+.inventory-search:focus,
+.inventory-filter:focus {
+  outline: none;
+  border-color: #287bbd;
+  box-shadow: 0 0 0 3px rgba(40, 123, 189, 0.12);
+}
+
+.form-actions,
+.detail-actions,
+.pagination-controls,
+.pagination-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.secondary-button {
+  background: #e4eaf0;
+  color: #243447;
+}
+
+.secondary-button:hover {
+  background: #d5e0ea;
+}
+
+.danger-button {
+  border: none;
+  border-radius: 7px;
+  padding: 11px 16px;
+  background: #f9dddd;
+  color: #a52323;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.danger-button:hover {
+  background: #f3caca;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled,
+.danger-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Authentication */
+
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #f3f6fa;
+}
+
+.login-card {
+  width: min(440px, 100%);
+  padding: 36px;
+  background: white;
+  border-radius: 15px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.09);
+}
+
+.login-card h1 {
+  margin: 0 0 10px;
+  color: #174a7e;
+}
+
+.login-card > p {
+  margin-bottom: 26px;
+  color: #61748a;
+}
+
+.login-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.login-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #26384d;
+  font-weight: 600;
+}
+
+.login-card input {
+  padding: 12px 14px;
+  border: 1px solid #cbd7e5;
+  border-radius: 7px;
+  background: white;
+  color: #172b45;
+}
+
+.login-card .primary-button {
+  width: 100%;
+  margin-top: 8px;
+  padding: 13px;
+}
+
+.login-expired {
+  padding: 12px;
+  margin-bottom: 16px;
+  border-radius: 7px;
+  background: #fff2d8;
+  color: #805600;
+}
+
+/* Inventory and pagination */
+
+.inventory-toolbar {
+  align-items: center;
+}
+
+.inventory-count {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.inventory-table a,
+.card a {
+  color: #24639a;
+  font-weight: 600;
+}
+
+.low-stock-pill {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #f9dddd;
+  color: #a52323;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.normal-stock-pill {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #dff4e5;
+  color: #216c39;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pagination-controls {
+  justify-content: space-between;
+  margin-top: 22px;
+}
+
+.pagination-buttons button {
+  border: 1px solid #cbd7e5;
+  border-radius: 7px;
+  padding: 9px 13px;
+  background: white;
+  color: #174a7e;
+  cursor: pointer;
+}
+
+.pagination-buttons button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Item forms and details */
+
+.item-form {
+  max-width: 760px;
+}
+
+.item-form-grid,
+.item-details-grid,
+.stats-grid {
+  min-width: 0;
+}
+
+.item-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.item-detail-field {
+  padding: 16px;
+  border: 1px solid #e3ebf2;
+  border-radius: 9px;
+  background: #f7faff;
+}
+
+.item-detail-field span {
+  display: block;
+  margin-bottom: 7px;
+  color: #61748a;
+  font-size: 13px;
+}
+
+.item-detail-field strong {
+  color: #243447;
+  overflow-wrap: anywhere;
+}
+
+.adjustment-panel {
+  margin-top: 24px;
+}
+
+.adjustment-panel form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.adjustment-panel .form-field {
+  margin: 0;
+}
+
+.adjustment-panel .form-field:last-of-type,
+.adjustment-panel .form-actions {
+  grid-column: 1 / -1;
+}
+
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.history-table th {
+  padding: 13px 10px;
+  background: #edf4fa;
+  color: #174a7e;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.history-table td {
+  padding: 13px 10px;
+  border-bottom: 1px solid #dce4ec;
+}
+
+/* Responsive layouts */
+
+@media (max-width: 700px) {
+  .page-header {
+    padding: 22px;
+  }
+
+  .page-header h1 {
+    font-size: 28px;
+  }
+
+  .item-details-grid,
+  .adjustment-panel form {
+    grid-template-columns: 1fr;
+  }
+
+  .adjustment-panel .form-field:last-of-type,
+  .adjustment-panel .form-actions {
+    grid-column: auto;
+  }
+
+  .pagination-controls {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .login-card {
+    padding: 24px;
+  }
+}
+
+/* =========================================
+   ITEM DETAIL PAGE - LAYOUT CORRECTIONS
+========================================= */
+
+.item-details-list {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.8fr) minmax(0, 1.5fr);
+  column-gap: 20px;
+  row-gap: 15px;
+  margin: 0 0 24px;
+}
+
+.item-details-list dt {
+  color: #61748a;
+  font-weight: 600;
+}
+
+.item-details-list dd {
+  margin: 0;
+  color: #243447;
+  overflow-wrap: anywhere;
+}
+
+.item-details-list dd strong {
+  margin-right: 8px;
+}
+
+.content-grid > article:nth-child(2) form {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  margin-top: 20px;
+}
+
+.content-grid > article:nth-child(2) form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #26384d;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.content-grid > article:nth-child(2) form input,
+.content-grid > article:nth-child(2) form select,
+.content-grid > article:nth-child(2) form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #cbd7e5;
+  border-radius: 7px;
+  background: white;
+  color: #172b45;
+}
+
+.content-grid > article:nth-child(2) form textarea {
+  resize: vertical;
+}
+
+.content-grid > article:nth-child(2) form .primary-button {
+  align-self: flex-start;
+}
+
+.report-table-card .table-container {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.report-table-card .inventory-table {
+  min-width: 700px;
+}
+
+@media (max-width: 600px) {
+  .item-details-list {
+    grid-template-columns: 1fr;
+    row-gap: 5px;
+  }
+
+  .item-details-list dd {
+    margin-bottom: 12px;
+  }
+
+  .content-grid > article:nth-child(2) form .primary-button {
+    width: 100%;
+  }
+}
+
+/* =========================================
+   CREATE AND EDIT ITEM FORM
+========================================= */
+
+.item-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 760px;
+}
+
+.item-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  color: #26384d;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.item-form input,
+.item-form select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #cbd7e5;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #172b45;
+  font-size: 15px;
+  font-weight: normal;
+}
+
+.item-form input:focus,
+.item-form select:focus {
+  outline: none;
+  border-color: #287bbd;
+  box-shadow: 0 0 0 3px rgba(40, 123, 189, 0.12);
+}
+
+.item-form input:disabled {
+  background: #edf1f5;
+  color: #61748a;
+  cursor: not-allowed;
+}
+
+.item-form .field-error {
+  margin-top: 0;
+}
+
+.item-form .modal-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 4px;
+}
+
+.item-form .primary-button {
+  min-width: 150px;
+}
+
+
+/* Keep Add Item button text white, including disabled state */
+.inventory-toolbar .primary-button:disabled {
+  color: #ffffff;
+  opacity: 0.65;
+}
+
+
+/* Add Item navigation link: maintain white button text */
+.inventory-toolbar a.primary-button,
+.inventory-toolbar a.primary-button:visited,
+.inventory-toolbar a.primary-button:hover,
+.inventory-toolbar a.primary-button:focus {
+  color: #ffffff;
+  text-decoration: none;
+}

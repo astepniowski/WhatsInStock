@@ -1,9 +1,11 @@
+
 import os
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from passlib.context import CryptContext
 from pwdlib import PasswordHash
 
 from app.database import get_db_connection
@@ -17,21 +19,54 @@ if not SECRET_KEY:
     )
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 24 * 60  # 24 hours
+ACCESS_TOKEN_EXPIRE_MINUTES = 24 * 60
 
-password_hash = PasswordHash.recommended()
+# Preserve verification of existing Argon2 accounts.
+argon2_password_hash = PasswordHash.recommended()
+
+# Use bcrypt for new password hashes.
+bcrypt_password_hash = CryptContext(
+    schemes=["bcrypt"],
+    deprecated="auto",
+)
 
 bearer_scheme = HTTPBearer()
 
 
 def hash_password(password: str) -> str:
-    """Securely hash a password using the recommended password hasher."""
-    return password_hash.hash(password)
+    """Hash new passwords using bcrypt."""
+    if len(password.encode("utf-8")) > 72:
+        raise ValueError("Password exceeds bcrypt's 72-byte limit.")
+
+    return bcrypt_password_hash.hash(password)
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    """Verify a password against its stored hash."""
-    return password_hash.verify(password, stored_hash)
+    """Verify either a legacy Argon2 hash or a bcrypt hash."""
+    if stored_hash.startswith("$argon2"):
+        return argon2_password_hash.verify(password, stored_hash)
+
+    if stored_hash.startswith(("$2a$", "$2b$", "$2y$")):
+        return bcrypt_password_hash.verify(password, stored_hash)
+
+    return False
+
+
+def verify_password_and_update(
+    password: str,
+    stored_hash: str,
+) -> tuple[bool, str | None]:
+    """Verify a password and upgrade legacy Argon2 hashes when possible."""
+    if not verify_password(password, stored_hash):
+        return False, None
+
+    if stored_hash.startswith("$argon2"):
+        # Do not block a valid legacy login if the password exceeds
+        # bcrypt's supported input length.
+        if len(password.encode("utf-8")) <= 72:
+            return True, hash_password(password)
+
+    return True, None
 
 
 def create_access_token(user: dict) -> str:

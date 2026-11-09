@@ -11,7 +11,6 @@ load_dotenv(BACKEND_DIR / ".env")
 from app.database import initialize_database
 from app.routers import auth, items, locations, reports, users
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize_database()
@@ -30,7 +29,6 @@ app.include_router(locations.router)
 app.include_router(reports.router)
 app.include_router(auth.router)
 app.include_router(users.router)
-
 
 @app.get("/health")
 def health_check():

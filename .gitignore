@@ -1,0 +1,38 @@
+
+# Local project archive
+/Front End/WhatsInStock.zip
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Local databases and backups
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Python-generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Node-generated files
+node_modules/
+dist/
+
+# Logs and local editor files
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Personal backups and source archives
+/Front End/WhatsInStock_Backup_*/
+/Front End/WhatsInStock_Source_Code.zip

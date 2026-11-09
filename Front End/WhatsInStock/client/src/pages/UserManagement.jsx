@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-
-const API = "/api/v1";
+import { userApi } from "../api/api";
 
 const EMPTY_FORM = {
   username: "",
@@ -19,35 +18,12 @@ export default function UserManagement() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  async function request(path, options = {}) {
-    const token = localStorage.getItem("whatsinstock_access_token");
-
-    const response = await fetch(`${API}${path}`, {
-      ...options,
-      headers: {
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options.headers,
-      },
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(
-        data.detail || data.error || `Request failed (${response.status}).`
-      );
-    }
-
-    return data;
-  }
-
   async function loadUsers() {
     setLoading(true);
     setError("");
 
     try {
-      const data = await request("/users");
+      const data = await userApi.list();
       setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
       setError(err.message);
@@ -57,8 +33,32 @@ export default function UserManagement() {
   }
 
   useEffect(() => {
-    loadUsers();
-  }, []);
+  let active = true;
+
+  async function fetchInitialUsers() {
+    try {
+      const data = await userApi.list();
+
+      if (active) {
+        setUsers(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      if (active) {
+        setError(err.message);
+      }
+    } finally {
+      if (active) {
+        setLoading(false);
+      }
+    }
+  }
+
+  fetchInitialUsers();
+
+  return () => {
+    active = false;
+  };
+}, []);
 
   const filteredUsers = useMemo(() => {
     const term = search.toLowerCase().trim();
@@ -111,24 +111,18 @@ export default function UserManagement() {
 
     try {
       if (editingId === null) {
-        await request("/users", {
-          method: "POST",
-          body: JSON.stringify({
-            username: form.username.trim(),
-            password: form.password,
-            role: form.role,
-          }),
-        });
+        await userApi.create({
+          username: form.username.trim(),
+	        password: form.password,
+          role: form.role,
+});
 
         setSuccess("User created successfully.");
       } else {
-        await request(`/users/${editingId}`, {
-          method: "PUT",
-          body: JSON.stringify({
-            username: form.username.trim(),
-            role: form.role,
-          }),
-        });
+        await userApi.update(editingId, {
+          username: form.username.trim(),
+          role: form.role,
+});
 
         setSuccess("User updated successfully.");
       }
@@ -157,11 +151,8 @@ export default function UserManagement() {
     setSuccess("");
 
     try {
-      await request(`/users/${user.id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          is_active: !user.is_active,
-        }),
+      await userApi.updateStatus(user.id, {
+        is_active: !user.is_active,
       });
 
       setSuccess(
