@@ -1,76 +1,70 @@
-
+﻿
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 
-const API = "/api";
+import { locationsApi } from "../api/api";
+import { useAuth } from "../auth/AuthContext";
 
-const emptyForm = {
-  location_id: "",
-  location_name: "",
+const EMPTY_FORM = {
+  name: "",
   building: "",
   floor: "",
   description: "",
 };
 
 export default function Locations() {
+  const { user } = useAuth();
+  const canManageLocations = ["manager", "admin"].includes(user?.role);
+
   const [locations, setLocations] = useState([]);
-  const [inventory, setInventory] = useState([]);
   const [search, setSearch] = useState("");
-  const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [loading, setLoading] = useState(true);
+
+  const [showModal, setShowModal] = useState(false);
+  const [editingLocation, setEditingLocation] = useState(null);
+  const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
-  async function request(url, options = {}) {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...options.headers,
-      },
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(data.error || "The request failed.");
-    }
-
-    return data;
-  }
-
-  async function loadData() {
-    setLoading(true);
-    setError("");
-
-    try {
-      const [locationData, inventoryData] = await Promise.all([
-        request(`${API}/locations`),
-        request(`${API}/inventory`),
-      ]);
-
-      setLocations(locationData);
-      setInventory(inventoryData);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
-    loadData();
+    const controller = new AbortController();
+
+    async function loadLocations() {
+      try {
+        const response = await locationsApi.list(
+          controller.signal
+        );
+
+        if (!controller.signal.aborted) {
+          setLocations(response);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setError(
+            err.message || "Unable to load locations."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadLocations();
+
+    return () => controller.abort();
   }, []);
 
   const filteredLocations = useMemo(() => {
-    const term = search.toLowerCase().trim();
+    const term = search.trim().toLowerCase();
+
+    if (!term) return locations;
 
     return locations.filter((location) =>
       [
-        location.location_id,
-        location.location_name,
+        location.name,
         location.building,
         location.floor,
         location.description,
@@ -80,51 +74,38 @@ export default function Locations() {
     );
   }, [locations, search]);
 
-  function getStats(location) {
-    const items = inventory.filter(
-      (item) => item.location === location.location_name
-    );
-
-    return {
-      itemCount: items.length,
-      units: items.reduce(
-        (total, item) => total + Number(item.current_stock || 0),
-        0
-      ),
-    };
-  }
-
-  function openAdd() {
-    setForm(emptyForm);
-    setEditingId(null);
+  function openCreateModal() {
+    setEditingLocation(null);
+    setForm(EMPTY_FORM);
     setError("");
     setSuccess("");
-    setModalOpen(true);
+    setShowModal(true);
   }
 
-  function openEdit(location) {
+  function openEditModal(location) {
+    setEditingLocation(location);
+
     setForm({
-      location_id: location.location_id ?? "",
-      location_name: location.location_name ?? "",
+      name: location.name ?? "",
       building: location.building ?? "",
       floor: location.floor ?? "",
       description: location.description ?? "",
     });
 
-    setEditingId(location.id);
     setError("");
     setSuccess("");
-    setModalOpen(true);
+    setShowModal(true);
   }
 
   function closeModal() {
-    setModalOpen(false);
-    setEditingId(null);
-    setForm(emptyForm);
-    setError("");
+    if (saving) return;
+
+    setShowModal(false);
+    setEditingLocation(null);
+    setForm(EMPTY_FORM);
   }
 
-  function updateField(event) {
+  function handleFormChange(event) {
     const { name, value } = event.target;
 
     setForm((current) => ({
@@ -135,173 +116,201 @@ export default function Locations() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+
+    if (!canManageLocations) return;
+
     setSaving(true);
     setError("");
     setSuccess("");
 
+    const locationData = {
+      name: form.name.trim(),
+      building: form.building.trim(),
+      floor: form.floor.trim(),
+      description: form.description.trim(),
+    };
+
     try {
-      const url = editingId
-        ? `${API}/locations/${editingId}`
-        : `${API}/locations`;
+      if (editingLocation) {
+        const updatedLocation = await locationsApi.update(
+          editingLocation.id,
+          locationData
+        );
 
-      await request(url, {
-        method: editingId ? "PUT" : "POST",
-        body: JSON.stringify(form),
-      });
+        setLocations((current) =>
+          current.map((location) =>
+            location.id === updatedLocation.id
+              ? updatedLocation
+              : location
+          )
+        );
 
-      closeModal();
-      setSuccess(
-        editingId
-          ? "Location updated successfully."
-          : "Location added successfully."
-      );
+        setSuccess("Location updated successfully.");
+      } else {
+        const newLocation = await locationsApi.create(
+          locationData
+        );
 
-      await loadData();
+        setLocations((current) =>
+          [...current, newLocation].sort(
+            (a, b) => a.id - b.id
+          )
+        );
+
+        setSuccess("Location created successfully.");
+      }
+
+      setShowModal(false);
+      setEditingLocation(null);
+      setForm(EMPTY_FORM);
     } catch (err) {
-      setError(err.message);
+      setError(
+        err.message || "Unable to save the location."
+      );
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(location) {
-    const stats = getStats(location);
+    if (!canManageLocations) return;
 
-    if (stats.itemCount > 0) {
-      setError(
-        `Cannot delete "${location.location_name}" because it has ${stats.itemCount} inventory item(s). Reassign those items first.`
-      );
-      return;
-    }
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${location.name}"?`
+    );
 
-    if (
-      !window.confirm(
-        `Delete location "${location.location_name}"? This cannot be undone.`
-      )
-    ) {
-      return;
-    }
+    if (!confirmed) return;
 
     setError("");
     setSuccess("");
 
     try {
-      await request(`${API}/locations/${location.id}`, {
-        method: "DELETE",
-      });
+      await locationsApi.delete(location.id);
 
-      setSuccess("Location deleted successfully.");
-      await loadData();
+      setLocations((current) =>
+        current.filter((item) => item.id !== location.id)
+      );
+
+      setSuccess(
+        `${location.name} was deleted successfully.`
+      );
     } catch (err) {
-      setError(err.message);
+      setError(
+        err.message || "Unable to delete the location."
+      );
     }
   }
 
   return (
-    <main className="page-content">
-      <section className="page-heading">
-        <h1>Location Management</h1>
-        <p>Manage the locations where inventory is stored.</p>
+    <>
+      <section className="page-header">
+        <h1>Storage Locations</h1>
+        <p>
+          View the storage locations configured for your inventory.
+        </p>
       </section>
 
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-          <button
-            type="button"
-            onClick={() => setError("")}
-            aria-label="Dismiss error"
-          >
-            ×
-          </button>
-        </div>
-      )}
-
-      {success && (
-        <div className="notice success" role="status">
-          {success}
-          <button
-            type="button"
-            onClick={() => setSuccess("")}
-            aria-label="Dismiss message"
-          >
-            ×
-          </button>
-        </div>
-      )}
-
-      <section className="panel">
-        <div className="toolbar">
+      <section className="card">
+        <div className="inventory-toolbar">
           <input
+            className="inventory-search"
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search locations..."
+            placeholder="Search by name, building, or floor..."
             aria-label="Search locations"
           />
 
-          <button className="primary-button" onClick={openAdd}>
-            + Add Location
-          </button>
+          {canManageLocations && (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={openCreateModal}
+            >
+              + Add Location
+            </button>
+          )}
+
+          <span className="inventory-count">
+            {filteredLocations.length} of {locations.length} locations
+          </span>
         </div>
+
+        {error && (
+          <div className="error-message" role="alert">
+            {error}
+          </div>
+        )}
+
+        {success && (
+          <div className="success-message" role="status">
+            {success}
+          </div>
+        )}
 
         {loading ? (
           <p>Loading locations...</p>
         ) : (
-          <div className="table-wrapper">
-            <table className="data-table">
+          <div className="table-container">
+            <table className="inventory-table">
               <thead>
                 <tr>
-                  <th>Location ID</th>
                   <th>Location Name</th>
                   <th>Building</th>
                   <th>Floor</th>
-                  <th>Inventory Items</th>
-                  <th>Total Units</th>
-                  <th>Description</th>
-                  <th>Actions</th>
+                  <th>Inventory</th>
+                  {canManageLocations && <th>Actions</th>}
                 </tr>
               </thead>
 
               <tbody>
-                {filteredLocations.map((location) => {
-                  const stats = getStats(location);
+                {filteredLocations.map((location) => (
+                  <tr key={location.id}>
+                    <td>{location.name}</td>
+                    <td>{location.building}</td>
+                    <td>{location.floor}</td>
 
-                  return (
-                    <tr key={location.id}>
-                      <td>{location.location_id}</td>
-                      <td>{location.location_name}</td>
-                      <td>{location.building}</td>
-                      <td>{location.floor}</td>
-                      <td>{stats.itemCount}</td>
-                      <td>{stats.units}</td>
-                      <td>{location.description || "—"}</td>
+                    <td>
+                      <Link
+                        to={`/items?location_id=${location.id}`}
+                      >
+                        View Inventory
+                      </Link>
+                    </td>
+
+                    {canManageLocations && (
                       <td>
-                        <div className="action-buttons">
+                        <div className="table-actions">
                           <button
+                            type="button"
                             className="edit-button"
-                            onClick={() => openEdit(location)}
+                            onClick={() =>
+                              openEditModal(location)
+                            }
                           >
                             Edit
                           </button>
 
                           <button
+                            type="button"
                             className="delete-button"
-                            onClick={() => handleDelete(location)}
+                            onClick={() =>
+                              handleDelete(location)
+                            }
                           >
                             Delete
                           </button>
                         </div>
                       </td>
-                    </tr>
-                  );
-                })}
+                    )}
+                  </tr>
+                ))}
 
                 {filteredLocations.length === 0 && (
                   <tr>
-                    <td colSpan="8">
+                    <td colSpan={canManageLocations? 5 : 4}>
                       {locations.length === 0
-                        ? "No locations found. Add your first location."
+                        ? "No storage locations are configured."
                         : "No locations match your search."}
                     </td>
                   </tr>
@@ -312,11 +321,13 @@ export default function Locations() {
         )}
       </section>
 
-      {modalOpen && (
+      {showModal && canManageLocations && (
         <div
           className="modal-backdrop"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeModal();
+            if (event.target === event.currentTarget) {
+              closeModal();
+            }
           }}
         >
           <section
@@ -327,94 +338,89 @@ export default function Locations() {
           >
             <div className="modal-header">
               <h2 id="location-modal-title">
-                {editingId ? "Edit Location" : "Add Location"}
+                {editingLocation
+                  ? "Edit Location"
+                  : "Add Location"}
               </h2>
 
               <button
                 type="button"
                 className="close-button"
                 onClick={closeModal}
-                aria-label="Close dialog"
+                disabled={saving}
+                aria-label="Close"
               >
                 ×
               </button>
             </div>
 
             <form onSubmit={handleSubmit}>
-              <label>
-                Location ID
-                <input
-                  name="location_id"
-                  value={form.location_id}
-                  onChange={updateField}
-                  placeholder="LOC-002"
-                  required
-                />
-              </label>
-
-              <label>
+              <label htmlFor="location-name">
                 Location Name
-                <input
-                  name="location_name"
-                  value={form.location_name}
-                  onChange={updateField}
-                  placeholder="Warehouse B"
-                  required
-                />
               </label>
+              <input
+                id="location-name"
+                name="name"
+                type="text"
+                value={form.name}
+                onChange={handleFormChange}
+                maxLength={100}
+                required
+                disabled={saving}
+                placeholder="Example: Main Warehouse"
+              />
 
-              <label>
+              <label htmlFor="location-building">
                 Building
-                <input
-                  name="building"
-                  value={form.building}
-                  onChange={updateField}
-                  placeholder="Main Warehouse"
-                  required
-                />
               </label>
+              <input
+                id="location-building"
+                name="building"
+                type="text"
+                value={form.building}
+                onChange={handleFormChange}
+                maxLength={100}
+                required
+                disabled={saving}
+                placeholder="Example: Building A"
+              />
 
-              <label>
+              <label htmlFor="location-floor">
                 Floor
-                <input
-                  name="floor"
-                  value={form.floor}
-                  onChange={updateField}
-                  placeholder="1"
-                  required
-                />
               </label>
+              <input
+                id="location-floor"
+                name="floor"
+                type="text"
+                value={form.floor}
+                onChange={handleFormChange}
+                maxLength={30}
+                required
+                disabled={saving}
+                placeholder="Example: 1"
+              />
 
-              <label>
+              <label htmlFor="location-description">
                 Description
-                <textarea
-                  name="description"
-                  value={form.description}
-                  onChange={updateField}
-                  placeholder="Describe this storage location"
-                  rows="3"
-                />
               </label>
+              <textarea
+                id="location-description"
+                name="description"
+                value={form.description}
+                onChange={handleFormChange}
+                maxLength={500}
+                rows={3}
+                disabled={saving}
+                placeholder="Optional details about this location"
+              />
 
               {error && (
-                <p className="form-error" role="alert">
+                <div className="form-error" role="alert">
                   {error}
-                </p>
+                </div>
               )}
 
               <div className="modal-actions">
-                <button
-                  type="submit"
-                  className="primary-button"
-                  disabled={saving}
-                >
-                  {saving
-                    ? "Saving..."
-                    : editingId
-                      ? "Save Location"
-                      : "Add Location"}
-                </button>
-
                 <button
                   type="button"
                   className="secondary-button"
@@ -423,11 +429,23 @@ export default function Locations() {
                 >
                   Cancel
                 </button>
+
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={saving}
+                >
+                  {saving
+                    ? "Saving..."
+                    : editingLocation
+                      ? "Save Changes"
+                      : "Create Location"}
+                </button>
               </div>
             </form>
           </section>
         </div>
       )}
-    </main>
+    </>
   );
 }
