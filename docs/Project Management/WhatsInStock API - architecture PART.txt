@@ -1,0 +1,61 @@
+%% WhatsInStock API - architecture and code flow (fewer arrows)
+%% Edit freely. Arrows connect whole groups instead of individual boxes.
+flowchart TB
+
+    client["Client<br/>React + Axios (Vite :5173)<br/>sends /api/v1/... with Bearer JWT"]
+
+    subgraph app_layer["FastAPI application"]
+        main["app.main<br/>creates FastAPI app,<br/>include_router for each router"]
+    end
+
+    subgraph routers["Routers (app/routers)"]
+        direction TB
+        r_auth["auth.py<br/>POST /login (public)<br/>GET /me (any user)"]
+        r_users["users.py<br/>GET / , POST / , PUT /{id}, PATCH /{id}/status (admin)<br/>GET /me , PUT /me/password (any user)"]
+        r_loc["locations.py<br/>GET / (any user)<br/>POST / , PUT /{id} , DELETE /{id} (manager, admin)"]
+        r_rep["reports.py<br/>GET /low-stock (any user)"]
+        r_items["items.py<br/>GET / , GET /{id} , POST /{id}/adjust , GET /{id}/history (any user)<br/>POST / , PATCH /{id} , DELETE /{id} (manager, admin)<br/>GET /deleted , POST /{id}/restore (manager, admin)"]
+    end
+
+    subgraph shared["Shared modules (app/)"]
+        direction TB
+        m_auth["app.auth<br/>get_current_user<br/>require_roles(...)<br/>create_access_token<br/>hash_password / verify_password<br/>verify_password_and_update"]
+        m_db["app.database<br/>get_db_connection()<br/>(opens SQLite, row_factory = Row)"]
+        m_schema["app.item_schemas<br/>InventoryItemCreate<br/>InventoryItemUpdate<br/>StockAdjustment"]
+    end
+
+    subgraph helpers["Helpers inside items.py"]
+        direction TB
+        h_fetch["fetch_item<br/>(hides is_deleted=1 by default)"]
+        h_loc["validate_location<br/>(404 if missing)"]
+        h_sku["check_duplicate_sku<br/>(409, case-insensitive)"]
+        h_ts["utc_timestamp"]
+    end
+
+    subgraph sqlite["SQLite: whatsinstock.db"]
+        direction TB
+        t_users[("users")]
+        t_loc[("locations")]
+        t_inv[("inventory<br/>soft delete: is_deleted,<br/>deleted_at, deleted_by")]
+        t_hist[("stock_history<br/>no FK to inventory,<br/>keeps audit trail")]
+        t_cat[("inventory_legacy_category")]
+    end
+
+    client -->|"HTTP /api (Vite proxy to :8000)"| app_layer
+    app_layer -->|"include_router"| routers
+    routers -->|"Depends(get_current_user / require_roles),<br/>get_db_connection, body validation"| shared
+    routers -->|"items.py only"| helpers
+    shared -->|"SQL queries"| sqlite
+    helpers -->|"read inventory, locations"| sqlite
+
+    classDef client fill:#E6F1FB,stroke:#185FA5,color:#0C447C
+    classDef router fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef shared fill:#E1F5EE,stroke:#0F6E56,color:#085041
+    classDef helper fill:#FAEEDA,stroke:#854F0B,color:#633806
+    classDef table fill:#F1EFE8,stroke:#5F5E5A,color:#2C2C2A
+
+    class client,main client
+    class r_auth,r_users,r_loc,r_rep,r_items router
+    class m_auth,m_db,m_schema shared
+    class h_fetch,h_loc,h_sku,h_ts helper
+    class t_users,t_loc,t_inv,t_hist,t_cat table

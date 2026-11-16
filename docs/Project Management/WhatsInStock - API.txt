@@ -1,0 +1,47 @@
+%% One request end to end: POST /api/v1/items/{item_id}/adjust
+%% Same pattern is used by create, update, delete and restore in items.py
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant R as items.py router
+    participant A as app.auth
+    participant D as app.database
+    participant DB as SQLite
+
+    C->>R: POST /api/v1/items/42/adjust {delta, reason, note}
+    R->>R: Pydantic validates body (StockAdjustment)
+    R->>A: Depends(get_current_user) with Bearer token
+    alt token invalid or user inactive
+        A-->>C: 401 Unauthorized
+    else authenticated
+        A-->>R: user dict (id, username, role)
+    end
+
+    R->>R: delta == 0 ?
+    opt delta is zero
+        R-->>C: 400 Adjustment delta cannot be zero
+    end
+
+    R->>D: get_db_connection()
+    D-->>R: connection
+    R->>DB: BEGIN IMMEDIATE (write lock)
+    R->>DB: SELECT id, quantity FROM inventory WHERE id=? AND is_deleted=0
+
+    alt item missing or soft-deleted
+        R->>DB: ROLLBACK
+        R-->>C: 404 Inventory item not found
+    else item found
+        R->>R: new_quantity = quantity + delta
+        alt new_quantity below 0
+            R->>DB: ROLLBACK
+            R-->>C: 400 Adjustment would make stock negative
+        else valid
+            R->>DB: UPDATE inventory SET quantity, updated_at
+            R->>DB: INSERT INTO stock_history (delta, previous, new, reason, changed_by, user_id, note)
+            R->>DB: SELECT updated item (fetch_item)
+            R->>DB: COMMIT
+            R-->>C: 200 updated item
+        end
+    end
+
+    R->>D: connection.close() (finally block)
