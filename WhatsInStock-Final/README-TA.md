@@ -176,7 +176,7 @@ Suggested checks:
 6. Perform an authorized quantity adjustment and verify the resulting quantity and history entry.
 7. Review the low-stock report and storage locations.
 
-The application includes backend user-administration API capabilities, but the complete user-management interface is a future improvement. Do not expect every administrative API operation to have a corresponding frontend screen.
+Administrators can manage accounts on the User Management page: create users, edit usernames and roles, and activate or deactivate accounts.
 
 ## 8. Testing and Verification
 
@@ -228,16 +228,17 @@ npm run build
 
 The project meets its primary inventory-management goals. Future improvements identified by the team include:
 
-- Completing the user-management interface for supported account administration features.
 - Expanding configurable reports and export options.
 - Improving deployment, backups, and operational monitoring.
 - Continuing to refine navigation, accessibility, and user feedback.
 
 WhatsInStock was developed as a university course project and is provided for local demonstration and evaluation.
 
-## 11. Known Scope Limitations
+## 11. License
 
-WhatsInStock was developed as a university course project and does not have a separate software license assigned to the application.
+WhatsInStock is open-source software released under the MIT License. The full license text is in the `LICENSE` file at the root of the repository.
+
+Copyright (c) 2026 Dustin DiSalle, Samuel Poarch, and Aidan Stepniowski.
 
 The project uses open-source frameworks, tools, and third-party dependencies. Each dependency retains its respective license, including licenses such as MIT, PSF, Artistic License 2.0, and public-domain components.
 
